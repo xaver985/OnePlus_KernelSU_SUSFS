@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/LingLuo17/OnePlus_KernelSU_SUSFS?label=Release&style=flat-square&logo=github&logoColor=white&color=2ea44f)](https://github.com/LingLuo17/OnePlus_KernelSU_SUSFS/releases)
 [![Coolapk](https://img.shields.io/badge/Follow-Coolapk-3DDC84?style=flat-square&logo=android&logoColor=white)](http://www.coolapk.com/u/38407386)
 [<img src="https://img.shields.io/badge/Join-QQ%20Group-blue?style=flat-square&logo=github&logoColor=white">](https://qm.qq.com/q/9Wr9DiJJ9C)
-[![SukiSU-Nova](https://img.shields.io/badge/SukiSU--Nova-Supported-5AA300?style=flat-square)](https://git.zako.shirkneko.top:20004/shirkneko/SukiSU)
+[![SukiSU-Nova](https://img.shields.io/badge/SukiSU--Nova-Supported-5AA300?style=flat-square)](https://git.nya.shirkneko.top:20003/shirkneko/SukiSU)
 [![BakaSU](https://img.shields.io/badge/BakaSU-Supported-5AA300?style=flat-square)](https://github.com/Baka-SU/BakaSU)
 [![FinaSU](https://img.shields.io/badge/FinaSU-Supported-5AA300?style=flat-square)](https://github.com/LyraVoid/FinaSU)
 [![SUSFS](https://img.shields.io/badge/SUSFS-Integrated-E67E22?style=flat-square)](https://gitlab.com/simonpunk/susfs4ksu)
@@ -45,11 +45,13 @@ This repository builds **OnePlus (Oppo/Realme) device kernels** with GitHub Acti
 | 🛠️ HMBIRD SCX | Scheduler extensions for SM8750/MT6991 devices |
 | 🌐 Network Enhancement | Optional BBRv1 / BBRv3 congestion control, CAKE & PIE qdisc, IPSet + IPv6 NAT, TTL target support |
 | ✅ LTO | Link Time Optimisation enabled |
+| 🧠 MLGO | Optional Machine Learning-Guided Optimization (MLGO) for better kernel images |
 | 🚀 Optimisation Patches | Memory, I/O, CPU scheduler, network and other general tunings |
 | ⚡ TMPFS XATTR / POSIX ACL | Extended TMPFS support for meta modules and Mountify |
 | </> Unicode Bypass Fix | Prevent path traversal and other detections using non-printable Unicode codepoints |
 | 🐳 Droidspaces & NTSync | Optional container support with NTSync kernel compatibility |
 | 🔌 Faster SDP charging | Allow 900mA instead of 500mA for (SDP) USB data ports. (Host data port must support 900mA [USB 3.0 ports]) |
+| ♆♆ USB-ADB Gating | Control adb state based on USB connection state |
 
 ## 🚀 Usage
 
@@ -92,7 +94,7 @@ A commit is a hash string representing the state of a repository at a certain po
 ## 🙏 Acknowledgments
 
 - [WildKernels/OnePlus_KernelSU_SUSFS](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS) & [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches)
-- [SukiSU-Nova](https://git.zako.shirkneko.top:20004/shirkneko/SukiSU) / [BakaSU](https://github.com/Baka-SU/BakaSU) / [FinaSU](https://github.com/LyraVoid/FinaSU) / [KernelSU](https://github.com/tiann/KernelSU)
+- [SukiSU-Nova](https://git.nya.shirkneko.top:20003/shirkneko/SukiSU) / [BakaSU](https://github.com/Baka-SU/BakaSU) / [FinaSU](https://github.com/LyraVoid/FinaSU) / [KernelSU](https://github.com/tiann/KernelSU)
 - [SUSFS](https://gitlab.com/simonpunk/susfs4ksu)
 - [AnyKernel3](https://github.com/osm0sis/AnyKernel3)
 - [Baseband Guard](https://github.com/vc-teahouse/Baseband-guard)
@@ -167,11 +169,13 @@ A commit is a hash string representing the state of a repository at a certain po
 | 🛠️ HMBIRD SCX | 适用于 SM8750/MT6991 设备的调度扩展 |
 | 🌐 网络增强 | 可选 BBRv1 / BBRv3 拥塞控制、CAKE 与 PIE qdisc、IPSet + IPv6 NAT、TTL 目标支持 |
 | ✅ LTO | 启用链接时优化 |
+| 🧠 MLGO | 可选机器学习引导优化（MLGO），生成更优的内核镜像 |
 | 🚀 优化补丁 | 内存、输入输出、CPU 调度器、网络及其他通用调优 |
 | ⚡ TMPFS XATTR / POSIX ACL | 扩展 TMPFS 支持，用于元模块与 Mountify |
 | </> Unicode 绕过修复 | 防止使用不可打印的 Unicode 码点进行路径穿越及其他检测 |
 | 🐳 Droidspaces & NTSync | 可选容器支持及 NTSync 内核兼容补丁 |
 | 🔌 Faster SDP charging | 允许 (SDP) USB 数据口使用 900 mA 而非 500 mA（主机数据口需支持 900 mA [USB 3.0 端口]） |
+| ♆♆ USB-ADB Gating | 根据 USB 连接状态控制 adb 开关 |
 
 ## 🚀 使用方法
 
@@ -214,7 +218,7 @@ A commit is a hash string representing the state of a repository at a certain po
 ## 🙏 致谢
 
 - [WildKernels/OnePlus_KernelSU_SUSFS](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS) & [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches)
-- [SukiSU-Nova](https://git.zako.shirkneko.top:20004/shirkneko/SukiSU) / [BakaSU](https://github.com/Baka-SU/BakaSU) / [FinaSU](https://github.com/LyraVoid/FinaSU) / [KernelSU](https://github.com/tiann/KernelSU)
+- [SukiSU-Nova](https://git.nya.shirkneko.top:20003/shirkneko/SukiSU) / [BakaSU](https://github.com/Baka-SU/BakaSU) / [FinaSU](https://github.com/LyraVoid/FinaSU) / [KernelSU](https://github.com/tiann/KernelSU)
 - [SUSFS](https://gitlab.com/simonpunk/susfs4ksu)
 - [AnyKernel3](https://github.com/osm0sis/AnyKernel3)
 - [Baseband Guard](https://github.com/vc-teahouse/Baseband-guard)

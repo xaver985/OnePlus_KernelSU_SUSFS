@@ -190,6 +190,7 @@ runs:
         ds="$OP_DS"
         ntsync="$OP_NTSYNC"
         sdp900ma="$OP_SDP900MA"
+        usbadb_gate="$OP_USBADB_GATE"
         blacklist_modules="$OP_BLACKLIST_MODULES"
         optimize='${{ inputs.optimize_level }}'
         mlgo='${{ inputs.mlgo }}'
@@ -346,6 +347,12 @@ runs:
           errors+=("Input 'sdp900ma' cannot be empty")
         elif [[ "$sdp900ma" != "true" && "$sdp900ma" != "false" ]]; then
           errors+=("Input 'sdp900ma' contains invalid characters. Allowed: 'true' or 'false'. Got: '$sdp900ma'")
+        fi
+
+        if [[ -z "$usbadb_gate" ]]; then
+          errors+=("Input 'usbadb_gate' cannot be empty")
+        elif [[ "$usbadb_gate" != "true" && "$usbadb_gate" != "false" ]]; then
+          errors+=("Input 'usbadb_gate' contains invalid characters. Allowed: 'true' or 'false'. Got: '$usbadb_gate'")
         fi
         
         case "$optimize" in
@@ -1199,8 +1206,8 @@ runs:
           # builtin 分支：内置 SUSFS 支持
           KSU_INPUT="builtin"
         fi
-        SUKISU_REPO="https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git"
-        SUKISU_API="https://git.zako.shirkneko.top:20004/api/v1/repos/shirkneko/SukiSU"
+        SUKISU_REPO="https://git.nya.shirkneko.top:20003/shirkneko/SukiSU.git"
+        SUKISU_API="https://git.nya.shirkneko.top:20003/api/v1/repos/shirkneko/SukiSU"
         clone_sukisu() {
           local ref="$1"
           rm -rf KernelSU
@@ -1255,28 +1262,28 @@ runs:
         fi
 
         # builtin 分支的 kernel/Makefile 原本是迁移前的模板（旧仓库名、GitHub API、
-        # -4001 偏移），需改写为 zako 新仓库与新版公式（KSU_VERSION = 30000 + 提交数 + 996）。
+        # -4001 偏移），需改写为 nya 新仓库与新版公式（KSU_VERSION = 30000 + 提交数 + 996）。
         # 上游后来把版本逻辑拆到了 kernel/kbuild-config/version.mk，且默认值已是目标值，
         # 此时无需改写，只校验；仅旧布局（变量仍在 Makefile）才执行改写。
         KSU_MK="KernelSU/kernel/Makefile"
         KSU_VER_MK="KernelSU/kernel/kbuild-config/version.mk"
         if [ -f "$KSU_VER_MK" ]; then
-          # 新版布局：version.mk 已指向 zako 仓库并使用 +996 偏移，直接校验。
+          # 新版布局：version.mk 已指向 nya 仓库并使用 +996 偏移，直接校验。
           if ! grep -qE '^REPO_OWNER[[:space:]]*:= shirkneko$' "$KSU_VER_MK" \
              || ! grep -qE '^REPO_NAME[[:space:]]*:= SukiSU$' "$KSU_VER_MK" \
              || ! grep -qE '^VERSION_OFFSET[[:space:]]*:= 996$' "$KSU_VER_MK" \
-             || ! grep -qE '^RELEASE_API_BASE[[:space:]]*:= https://git\.zako\.shirkneko\.top:20004/' "$KSU_VER_MK"; then
+             || ! grep -qE '^RELEASE_API_BASE[[:space:]]*:= https://git\.(nya\.shirkneko\.top:20003|zako\.shirkneko\.top:20004)/' "$KSU_VER_MK"; then
             echo "::error::SukiSU version.mk 的版本来源与预期不符（上游可能再次调整），需重新适配"
             exit 1
           fi
-          echo "SukiSU 新版布局：version.mk 已指向 zako 仓库并使用 +996 偏移，跳过改写"
+          echo "SukiSU 新版布局：version.mk 已指向 nya 仓库并使用 +996 偏移，跳过改写"
         else
         python3 - "$KSU_MK" <<'PY'
         from pathlib import Path
         import sys
 
         path = Path(sys.argv[1])
-        api = "https://git.zako.shirkneko.top:20004/api/v1/repos/$(REPO_OWNER)/$(REPO_NAME)"
+        api = "https://git.nya.shirkneko.top:20003/api/v1/repos/$(REPO_OWNER)/$(REPO_NAME)"
         want = {
             "REPO_OWNER  :=": "REPO_OWNER  := shirkneko\n",
             "REPO_NAME   :=": "REPO_NAME   := SukiSU\n",
@@ -1313,7 +1320,7 @@ runs:
         if missing:
             raise SystemExit("SukiSU builtin kernel/Makefile 版本来源改写失败: " + ", ".join(missing))
         path.write_text("".join(out), encoding="utf-8")
-        print("Patched SukiSU builtin kernel/Makefile (zako repo, +996 offset)")
+        print("Patched SukiSU builtin kernel/Makefile (nya repo, +996 offset)")
         PY
         fi
         if grep -qE 'SukiSU-Nova|api\.github\.com' "$KSU_MK"; then
@@ -1457,7 +1464,7 @@ runs:
         echo "KSU_COMMIT_SHA=$KSU_COMMIT_SHA" >> $GITHUB_ENV
         echo "KSU_COMMIT_DATE=$(git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M:%S %z' 2>/dev/null || echo unknown)" >> $GITHUB_ENV
 
-        # 计算 KSUVER 用于 ZIP 命名（复用前面从 zako API 获取的提交计数，避免浅克隆依赖完整历史）
+        # 计算 KSUVER 用于 ZIP 命名（复用前面从 nya API 获取的提交计数，避免浅克隆依赖完整历史）
         COMMITS="${SUKISU_MAIN_COMMIT_COUNT:-}"
         if ! [[ "$COMMITS" =~ ^[0-9]+$ ]]; then
           COMMITS=$(curl -fsSL --retry 3 --retry-delay 3 --max-time 30 -D - -o /dev/null \
@@ -2231,6 +2238,37 @@ runs:
         cd "$COMMON_KERNEL_FOLDER"
         patch -p1 < "$KERNEL_PATCHES_FOLDER/oneplus/0001-misc-oplus-sdp-900ma.patch"
         echo "✅ Faster SDP Charging support patch applied"
+        echo "::endgroup::"
+
+    - name: Add USB based ADB gating support
+      if: ${{ env.OP_USBADB_GATE == 'true' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "::group::Add USB based ADB gating support"
+        cd "$COMMON_KERNEL_FOLDER"
+
+        python3 "$GITHUB_WORKSPACE/scripts/oneplus_compat/apply_usbadb_gate.py" \
+          "$COMMON_KERNEL_FOLDER" "$KSU_FOLDER" "$KERNEL_PATCHES_FOLDER"
+
+        cat >> "$COMMON_KERNEL_FOLDER/arch/arm64/configs/gki_defconfig" <<EOF
+        CONFIG_USBADB_GATE=y
+        EOF
+
+        case "$OP_BRANCH" in
+          wild/sm*)
+            printf 'CONFIG_USBADB_GATE_UDC_STATE="%s"\n' \
+                "/sys/class/udc/a600000.dwc3/state" \
+                >> "$COMMON_KERNEL_FOLDER/arch/arm64/configs/gki_defconfig"
+          ;;
+          *)
+            printf 'CONFIG_USBADB_GATE_UDC_STATE="%s"\n' \
+                "/sys/class/udc/11200000.usb/state" \
+                >> "$COMMON_KERNEL_FOLDER/arch/arm64/configs/gki_defconfig"
+          ;;
+        esac
+
+        echo "✅ USB based ADB gating support patch applied"
         echo "::endgroup::"
 
     - name: Apply Optimisation Patches
@@ -3489,6 +3527,7 @@ runs:
           echo "NTSync: ${{ env.OP_NTSYNC }}"
           echo "Droidspaces: ${{ env.OP_DS }}"
           echo "Faster SDP Charging Support: ${{ env.OP_SDP900MA }}"
+          echo "USB based ADB gating support: ${{ env.OP_USBADB_GATE }}"
           echo "Re-Kernel: ${{ inputs.use_rekernel }}"
           echo ""
           echo "Image SHA256: ${{ steps.collect_stats.outputs.image_sha256 }}"
