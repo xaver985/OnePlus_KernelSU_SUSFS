@@ -1,0 +1,136 @@
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+index d5a6e4b..4c89409 100644
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -4838,7 +4838,9 @@ int sched_fork(unsigned long clone_flags, struct task_struct *p)
+ 		p->sched_reset_on_fork = 0;
+ 	}
+ 
+-	scx_pre_fork(p);
++	ret = scx_pre_fork(p);
++	if (ret)
++		return ret;
+ 
+ 	if (dl_prio(p->prio)) {
+ 		ret = -EAGAIN;
+diff --git a/kernel/sched/ext.c b/kernel/sched/ext.c
+index 0ceb322..32c30ae 100644
+--- a/kernel/sched/ext.c
++++ b/kernel/sched/ext.c
+@@ -2277,12 +2277,11 @@ static void refresh_scx_weight(struct task_struct *p)
+ 		SCX_CALL_OP_TASK(SCX_KF_REST, set_weight, p, p->scx->weight);
+ }
+ 
+-void scx_pre_fork(struct task_struct *p)
++int scx_pre_fork(struct task_struct *p)
+ {
+-	p->scx = kmalloc(sizeof(struct sched_ext_entity), GFP_KERNEL);
+-	if (!p->scx) {
+-		goto lock;
+-	}
++	p->scx = kzalloc(sizeof(*p->scx), GFP_KERNEL);
++	if (!p->scx)
++		return -ENOMEM;
+ 
+ 	p->scx->dsq = NULL;
+ 	INIT_LIST_HEAD(&p->scx->dsq_node.fifo);
+@@ -2305,8 +2304,8 @@ void scx_pre_fork(struct task_struct *p)
+ 	 * enable/disable are very cold paths, let's use a percpu_rwsem to
+ 	 * exclude forks.
+ 	 */
+-lock:
+ 	percpu_down_read(&scx_fork_rwsem);
++	return 0;
+ }
+ 
+ int scx_fork(struct task_struct *p)
+@@ -2346,10 +2345,26 @@ void scx_post_fork(struct task_struct *p)
+ 	percpu_up_read(&scx_fork_rwsem);
+ }
+ 
+-void scx_cancel_fork(struct task_struct *p)
++/* Only reached after scx_pre_fork() allocated this task's own entity. */
++static void scx_free_task_entity(struct task_struct *p)
+ {
+-	if (scx_enabled())
++	if (p->scx->flags & (SCX_TASK_OPS_PREPPED | SCX_TASK_OPS_ENABLED)) {
++		struct rq_flags rf;
++		struct rq *rq;
++
++		rq = task_rq_lock(p, &rf);
+ 		scx_ops_disable_task(p);
++		task_rq_unlock(rq, p, &rf);
++	}
++
++	kfree(p->scx);
++	p->scx = NULL;
++}
++
++void scx_cancel_fork(struct task_struct *p)
++{
++	/* Cancelled forks were never linked into scx_tasks. */
++	scx_free_task_entity(p);
+ 	percpu_up_read(&scx_fork_rwsem);
+ }
+ 
+@@ -2365,14 +2380,7 @@ void sched_ext_free(struct task_struct *p)
+ 	 * @p is off scx_tasks and wholly ours. scx_ops_enable()'s PREPPED ->
+ 	 * ENABLED transitions can't race us. Disable ops for @p.
+ 	 */
+-	if (p->scx->flags & (SCX_TASK_OPS_PREPPED | SCX_TASK_OPS_ENABLED)) {
+-		struct rq_flags rf;
+-		struct rq *rq;
+-
+-		rq = task_rq_lock(p, &rf);
+-		scx_ops_disable_task(p);
+-		task_rq_unlock(rq, p, &rf);
+-	}
++	scx_free_task_entity(p);
+ }
+ 
+ static void prio_changed_scx(struct rq *rq, struct task_struct *p, int oldprio)
+@@ -2921,17 +2929,19 @@ static int scx_ops_enable(struct sched_ext_ops *ops)
+ 
+ 	scx_task_iter_init(&sti);
+ 	while ((p = scx_task_iter_next_filtered(&sti))) {
+-		get_task_struct(p);
++		/* Final put may already be waiting to unlink this task. */
++		if (!refcount_inc_not_zero(&p->usage))
++			continue;
+ 		spin_unlock_irq(&scx_tasks_lock);
+ 
+ 		ret = scx_ops_prepare_task(p, task_group(p));
+ 		if (ret) {
++			pr_err("sched_ext: ops.prep_enable() failed (%d) for %s[%d] while loading\n",
++			       ret, p->comm, p->pid);
+ 			put_task_struct(p);
+ 			spin_lock_irq(&scx_tasks_lock);
+ 			scx_task_iter_exit(&sti);
+ 			spin_unlock_irq(&scx_tasks_lock);
+-			pr_err("sched_ext: ops.prep_enable() failed (%d) for %s[%d] while loading\n",
+-			       ret, p->comm, p->pid);
+ 			goto err_disable_unlock;
+ 		}
+ 
+diff --git a/kernel/sched/ext.h b/kernel/sched/ext.h
+index fba8ed8..6e00e22 100644
+--- a/kernel/sched/ext.h
++++ b/kernel/sched/ext.h
+@@ -117,7 +117,7 @@ DECLARE_STATIC_KEY_FALSE(__scx_switched_all);
+ DECLARE_STATIC_KEY_FALSE(scx_ops_cpu_preempt);
+ 
+ bool task_on_scx(struct task_struct *p);
+-void scx_pre_fork(struct task_struct *p);
++int scx_pre_fork(struct task_struct *p);
+ int scx_fork(struct task_struct *p);
+ void scx_post_fork(struct task_struct *p);
+ void scx_cancel_fork(struct task_struct *p);
+@@ -206,7 +206,7 @@ bool scx_prio_less(const struct task_struct *a, const struct task_struct *b,
+ #define scx_enabled()		false
+ #define scx_switched_all()	false
+ 
+-static inline void scx_pre_fork(struct task_struct *p) {}
++static inline int scx_pre_fork(struct task_struct *p) { return 0; }
+ static inline int scx_fork(struct task_struct *p) { return 0; }
+ static inline void scx_post_fork(struct task_struct *p) {}
+ static inline void scx_cancel_fork(struct task_struct *p) {}

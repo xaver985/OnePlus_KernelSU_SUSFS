@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Small idempotent kernel-source fixes synced from WildKernels upstream."""
+"""Small idempotent kernel-source fixes for OnePlus builds."""
 
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -22,6 +24,32 @@ def read_version(root):
             return None
         values[key] = int(match.group(1))
     return values["VERSION"], values["PATCHLEVEL"], values["SUBLEVEL"]
+
+
+def fix_ace3_pro_scx_lifetime(root, version, soc):
+    """Pair the per-task SCX allocations in the Ace 3 Pro A16 backport."""
+    if (os.environ.get("OP_MODEL"), os.environ.get("OP_OS_VERSION")) != (
+        "OP-ACE-3-PRO-6.1.141", "A16"
+    ):
+        return
+    if version != (6, 1, 141) or soc != "pineapple":
+        raise SystemExit("Unexpected Ace 3 Pro kernel version or SoC; check the SCX patch")
+
+    patch = Path(__file__).resolve().with_name("ace3-pro-scx-lifetime.patch")
+    # An unpacked kernel can be nested under the workflow checkout. Git would
+    # otherwise treat it as a subdirectory and silently skip every patch path.
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(root.parent))
+    reverse = subprocess.run(
+        ["git", "apply", "--reverse", "--check", str(patch)],
+        cwd=root, env=env, stderr=subprocess.DEVNULL,
+    )
+    if reverse.returncode == 0:
+        log("Ace 3 Pro SCX lifetime fix already applied")
+        return
+
+    # Git checks all hunks before writing. Stop on drift or partial application.
+    subprocess.run(["git", "apply", str(patch)], cwd=root, env=env, check=True)
+    log("applied Ace 3 Pro SCX lifetime fix")
 
 
 def fix_task_struct_kabi(root, version):
@@ -200,6 +228,7 @@ def main():
     root = Path(sys.argv[1]).resolve()
     soc = sys.argv[2].lower() if len(sys.argv) > 2 else ""
     version = read_version(root)
+    fix_ace3_pro_scx_lifetime(root, version, soc)
     if version is None:
         log("kernel version not found; skip all fixes")
         return 0
