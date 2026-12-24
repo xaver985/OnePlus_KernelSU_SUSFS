@@ -459,11 +459,16 @@ jobs:
           echo "✅ Single device matrix ready"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "model=$model" >> "$GITHUB_OUTPUT"
-          echo "model_display=$model_display" >> "$GITHUB_OUTPUT"
+          # Format the job label only after matching the original device option.
+          if [[ "$model_display" =~ ^(.+)-([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            model_display="${BASH_REMATCH[1]} · v${BASH_REMATCH[2]}"
+          fi
+          echo "model_display=$model_display · $os_version" >> "$GITHUB_OUTPUT"
           echo "::endgroup::"
 
   prepare_ccache:
     name: Prepare ccache binary (download once)
+    if: ${{ !inputs.clean_build }}
     runs-on: ubuntu-24.04
     steps:
       - name: Download custom ccache once
@@ -501,7 +506,7 @@ jobs:
     secrets: inherit
 
   build:
-    name: build (${{ needs.set-matrix.outputs.model_display }}, ${{ inputs.ksu_variant }})
+    name: ${{ needs.set-matrix.outputs.model_display }} · ${{ inputs.ksu_variant }}
     needs: [set-matrix, mirror_toolchain, prepare_ccache, get-manager]
     if: |
       !cancelled() &&
@@ -588,6 +593,7 @@ jobs:
           echo "::endgroup::"
 
       - name: Get prebuilt ccache (downloaded once by prepare_ccache)
+        if: ${{ !inputs.clean_build }}
         uses: actions/download-artifact@v8
         with:
           name: ccache-binary
@@ -595,6 +601,7 @@ jobs:
         continue-on-error: true
 
       - name: Install ccache (ECS by cctv18, shared via artifact)
+        if: ${{ !inputs.clean_build }}
         run: |
           set -uo pipefail
           echo "::group::Install ccache"
@@ -610,6 +617,7 @@ jobs:
           echo "::endgroup::"
 
       - name: ♻️ Configure ccache (bounded)
+        if: ${{ !inputs.clean_build }}
         run: |
           echo "::group::Configure ccache environment"
           set -euo pipefail
