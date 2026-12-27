@@ -7,8 +7,8 @@
 
 ## 设备与兼容性
 
-- 真我 GT6（Android 16）沿用 `configs/a16/OnePlus-Ace3-Pro-6.1.141.json`，内核为 6.1.141，GKI 为 `android14-6.1`。不要将单机修复扩展到其他机型或覆盖公共默认值。
-- 保留 `scripts/oneplus_compat/ace3-pro-scx-lifetime.patch` 和 `apply_kernel_fixes.py` 中的 SCX 修复逻辑。该补丁仅用于 `OP-ACE-3-PRO-6.1.141` 的 `A16` 配置，须核对 `pineapple` 与 6.1.141。若补丁失配，检查任务创建、取消和释放路径，不得静默跳过。用补丁日志或源码确认修复，不能只看 `CONFIG_SCHED_CLASS_EXT=y`。
+- 真我 GT6（Android 16）沿用 `configs/c16/OnePlus-Ace3-Pro-6.1.141.json`，内核为 6.1.141，GKI 为 `android14-6.1`。Custom 仅选择 `op_model_c16` 下的 `OnePlus-Ace3-Pro-6.1.141`。不要将单机修复扩展到其他机型或覆盖公共默认值。
+- 保留 `scripts/oneplus_compat/ace3-pro-scx-lifetime.patch` 和 `apply_kernel_fixes.py` 中的 SCX 修复逻辑。该补丁仅用于 `OP-ACE-3-PRO-6.1.141` 的 `C16` 配置（旧标识 `A16`），须核对 `pineapple` 与 6.1.141。若补丁失配，检查任务创建、取消和释放路径，不得静默跳过。用补丁日志或源码确认修复，不能只看 `CONFIG_SCHED_CLASS_EXT=y`。
 - 保持 FinaSU、SUSFS Inline 和 AnyKernel3 兼容。FinaSU 2.2 的回退仅关闭独立 Path Hide。升级时复核接口、管理器与内核版本，避免重复调用兼容脚本。
 
 ## 构建与验证

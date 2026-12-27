@@ -27,10 +27,10 @@ def read_version(root):
 
 
 def fix_ace3_pro_scx_lifetime(root, version, soc):
-    """Pair the per-task SCX allocations in the Ace 3 Pro A16 backport."""
-    if (os.environ.get("OP_MODEL"), os.environ.get("OP_OS_VERSION")) != (
-        "OP-ACE-3-PRO-6.1.141", "A16"
-    ):
+    """Pair the per-task SCX allocations in the Ace 3 Pro ColorOS 16 backport."""
+    if os.environ.get("OP_MODEL") != "OP-ACE-3-PRO-6.1.141":
+        return
+    if os.environ.get("OP_OS_VERSION") not in ("C16", "A16"):
         return
     if version != (6, 1, 141) or soc != "pineapple":
         raise SystemExit("Unexpected Ace 3 Pro kernel version or SoC; check the SCX patch")

@@ -66,7 +66,7 @@ def verify(args):
                     DEVTMPFS=True)
     if args.ksu == "FinaSU":
         expected.update(KSU=True, KSU_SUSFS=True, KSU_HOOK_SUSFS_INLINE=True)
-    if (args.model, args.os_version) == ("OP-ACE-3-PRO-6.1.141", "A16"):
+    if args.model == "OP-ACE-3-PRO-6.1.141" and args.os_version in ("C16", "A16"):
         expected["SCHED_CLASS_EXT"] = True
 
     flags = read_flags((args.out / ".config").read_text())

@@ -35,7 +35,7 @@ class KernelConfigTest(unittest.TestCase):
         self.boot = self.out / "Image"
 
     def check(self, text, *, nm=False, re=False, post=False, error=None,
-              variant="FinaSU", model="OP-ACE-3-PRO-6.1.141", os_version="A16"):
+              variant="FinaSU", model="OP-ACE-3-PRO-6.1.141", os_version="C16"):
         self.config.write_text(text)
         cmd = [sys.executable, str(CHECK), str(self.out), "--ksu", variant,
                "--nomount", str(nm).lower(), "--rekernel", str(re).lower(),
@@ -73,9 +73,19 @@ class KernelConfigTest(unittest.TestCase):
 
     def test_only_target_needs_scx(self):
         text = BASE.replace("CONFIG_SCHED_CLASS_EXT=y\n", "")
-        self.check(text, error="SCHED_CLASS_EXT")
-        self.check(text, os_version="A15")
+        for os_version in ("C16", "A16"):
+            with self.subTest(os_version=os_version):
+                self.check(text, os_version=os_version, error="SCHED_CLASS_EXT")
+        for os_version in ("A15", "C15", "C17"):
+            self.check(text, os_version=os_version)
         self.check(text, model="OP-ACE-3-PRO-6.1.118")
+        self.check(text, model="OP-ACE-5-6.1.141")
+
+    def test_scx_required_in_embedded_config(self):
+        text = BASE + "CONFIG_IKCONFIG=y\n"
+        self.auto.write_text(text)
+        self.boot.write_bytes(image(text.replace("CONFIG_SCHED_CLASS_EXT=y\n", "")))
+        self.check(text, post=True, error="Image: CONFIG_SCHED_CLASS_EXT")
 
     def test_finasu_and_boot_guards(self):
         for name in ("KSU", "KSU_SUSFS", "KSU_HOOK_SUSFS_INLINE", "DEVTMPFS"):
