@@ -28,6 +28,9 @@ This repository builds **OnePlus device kernels** with GitHub Actions, integrati
 |:---|:---|:---|
 | `build-kernel-release.yml` | Batch build & optional release | Select `ColorOS15+16+17` / `ColorOS15+16` / `ColorOS15` / `ColorOS16` / `ColorOS17` or a GKI filter |
 | `oneplus-custom.yml` | Custom single-device build | 159 device versions, custom kernel version name & build time |
+| `nightly-canary.yml` | Manual canary | Runs on demand only. Builds one device per full kernel version without publishing a kernel release. |
+
+Before sharing builds, check the [component licenses](LICENSING.md) and [corresponding source requirements](docs/corresponding-source.md).
 
 ## ✨ Features
 
@@ -153,6 +156,9 @@ A commit is a hash string representing the state of a repository at a specific p
 |:---|:---|:---|
 | `build-kernel-release.yml` | 批量构建 & 可选发布 | 选择 `ColorOS15+16+17` / `ColorOS15+16` / `ColorOS15` / `ColorOS16` / `ColorOS17` 或 GKI 过滤 |
 | `oneplus-custom.yml` | 自定义单设备构建 | 159 个设备版本、自定义内核版本名与构建时间 |
+| `nightly-canary.yml` | 手动 Canary 验证 | 仅手动触发，每个完整内核版本选一台代表机型构建，不发布内核 Release。 |
+
+分发构建产物前，请核对[各组件许可](LICENSING.md)和[对应源码要求](docs/corresponding-source.md)。
 
 ## ✨ 功能特性
 

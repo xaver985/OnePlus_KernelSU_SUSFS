@@ -3132,6 +3132,10 @@ runs:
 
         KCFLAGS="$KCFLAGS -Wno-error -pipe ${KCFLAGS_EXTRA}"
         KCPPFLAGS="$KCPPFLAGS -DCONFIG_OPTIMIZE_INLINING"
+        printf '%s\n' "KCFLAGS=$KCFLAGS" "KCPPFLAGS=$KCPPFLAGS" \
+          "CONFIG_FAKE_DISABLE=${CONFIG_FAKE_DISABLE:-}" "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" \
+          "KBUILD_BUILD_USER=$KBUILD_BUILD_USER" "KBUILD_BUILD_HOST=$KBUILD_BUILD_HOST" \
+          > "$CONFIG_FOLDER/build-flags.txt"
         
         echo "============================================"
         echo "🔧 Build Configuration"
@@ -3650,8 +3654,34 @@ runs:
         } | tee summary.txt
         
 
+    - name: Package corresponding kernel source
+      id: package_source
+      shell: bash
+      env:
+        DEVICE_JSON: ${{ inputs.op_config_json }}
+        KSU_VARIANT: ${{ inputs.ksu_type }}
+        USE_REKERNEL: ${{ inputs.use_rekernel }}
+        USE_NOMOUNT: ${{ inputs.use_nomount }}
+        IMAGE_SHA256: ${{ steps.collect_stats.outputs.image_sha256 }}
+        ZIP_SHA256: ${{ steps.create_zip.outputs.zip_sha256 }}
+      run: |
+        set -euo pipefail
+        python3 -B "$GITHUB_WORKSPACE/scripts/package_kernel_source.py"
+        echo "name=${ZIP_NAME%-AnyKernel3.zip}-Source" >> "$GITHUB_OUTPUT"
+
+    - name: Upload corresponding kernel source
+      id: upload_source
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.package_source.outputs.name }}
+        path: ${{ env.ARTIFACTS_FOLDER }}/source/
+        archive: true
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 90
+
     - name: Upload Debug Artifacts
-      if: ${{ always() && !cancelled() && inputs.debug == 'true' }}
+      if: success() && steps.upload_source.conclusion == 'success' && inputs.debug == 'true'
       uses: actions/upload-artifact@v7
       with:
         name: ${{ env.DEBUG_ZIP_NAME }}
@@ -3660,12 +3690,13 @@ runs:
         retention-days: 90
 
     - name: Upload Artifacts
-      if: success() && steps.create_zip.conclusion == 'success'
+      if: success() && steps.create_zip.conclusion == 'success' && steps.upload_source.conclusion == 'success'
       uses: actions/upload-artifact@v7
       with:
         name: ${{ env.ZIP_NAME }}
         path: ${{ env.ARTIFACTS_FOLDER }}/${{ env.ZIP_NAME }}
         archive: false
+        if-no-files-found: error
         compression-level: 0
         retention-days: 90
 

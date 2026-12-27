@@ -1183,7 +1183,7 @@ jobs:
   trigger-release:
     needs: [set-op-model, build, get-manager]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 180
     if: |
       !cancelled() &&
       inputs.release_type != 'Actions' &&
@@ -1243,9 +1243,37 @@ jobs:
       - name: 📥 Download Artifacts
         uses: actions/download-artifact@v8
         with:
+          # Download large source archives individually to bound disk usage.
+          pattern: '!*-Source'
           path: ./downloaded-artifacts
           merge-multiple: true
           skip-decompress: true
+
+      - name: Match kernel source artifacts
+        shell: bash
+        env:
+          EXPECTED_KERNELS: ${{ needs.set-op-model.outputs.device_count }}
+        run: |
+          set -euo pipefail
+          cd downloaded-artifacts
+          shopt -s nullglob
+          kernels=(*-AnyKernel3.zip)
+          if [[ ${#kernels[@]} == 0 || ${#kernels[@]} != "$EXPECTED_KERNELS" ]]; then
+            echo "::error::Expected $EXPECTED_KERNELS kernel ZIPs, found ${#kernels[@]}"
+            exit 1
+          fi
+          # List once for the whole matrix. Only accept one unexpired match in this run.
+          sources=$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false) | [.name, .id] | @tsv')
+          for kernel in "${kernels[@]}"; do
+            name="${kernel%-AnyKernel3.zip}-Source"
+            id=$(awk -F '\t' -v name="$name" '$1 == name { print $2 }' <<< "$sources")
+            if [[ ! "$id" =~ ^[0-9]+$ ]]; then
+              echo "::error::Missing or ambiguous source artifact for $kernel"
+              exit 1
+            fi
+            printf '%s\n' "$id" > "$kernel.id"
+          done
 
       - name: 📝 Generate Device List and Final Release Notes
         id: generate-notes
@@ -1454,6 +1482,7 @@ jobs:
           | 文件类型 | 用途 |
           |:---|:---|
           | \`*-AnyKernel3.zip\` | AnyKernel3 内核刷入包 |
+          | \`*-Source.tar.gz\` | 同名前缀的内核源码、配置和构建脚本 |
           | \`*.apk\` | Root 管理器 |
           | \`susfs-*.zip\` | SUSFS 配套模块 |
           | \`nomount-*.zip\` | NoMount 配套元模块 |
@@ -1527,6 +1556,29 @@ jobs:
             sleep 10
           done
 
+      - name: Verify and upload kernel sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd downloaded-artifacts
+          for kernel in *-AnyKernel3.zip; do
+            id=$(< "$kernel.id")
+            source="${kernel%-AnyKernel3.zip}-Source.tar.gz"
+            tmp=$(mktemp -d)
+            trap 'rm -rf -- "$tmp"' EXIT
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$tmp/artifact.zip"
+            unzip -p "$tmp/artifact.zip" "$source" > "$tmp/$source"
+            unzip -p "$tmp/artifact.zip" SHA256SUMS > "$tmp/SHA256SUMS"
+            # Recompute both lines with known basenames. Never open paths from SHA256SUMS.
+            sha256sum -- "$kernel" > "$tmp/expected"
+            (cd "$tmp" && sha256sum -- "$source") >> "$tmp/expected"
+            if [[ ! -s "$tmp/$source" ]] || ! cmp -s "$tmp/expected" "$tmp/SHA256SUMS"; then
+              echo "::error::Source or kernel checksum mismatch for $kernel"
+              exit 1
+            fi
+            gh release upload "$NEW_TAG" "$tmp/$source"
+            rm -rf -- "$tmp"
+          done
 
       - name: 📤 Upload Release Assets Dynamically
         run: |
