@@ -7,7 +7,7 @@ name: PR validation
 #   It is path-gated via the `changes` job (non-PR events run it always).
 #   (Path-gated jobs report as "skipped" on unrelated PRs, which branch
 #   protection treats as passing — unlike a paths-filtered trigger.)
-# - syntax-check is ungated: YAML parse + Python compile of everything.
+# - syntax-check and offline-tests run on every validation event.
 
 on:
   pull_request:
@@ -91,3 +91,23 @@ jobs:
           PYEOF
       - name: Compile all Python scripts
         run: python3 -m compileall -q scripts
+
+  offline-tests:
+    name: Offline regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check test dependencies
+        shell: bash
+        run: |
+          # Missing cpp or ar would silently skip regression coverage.
+          for tool in python3 bash git cpp ar; do
+            command -v "$tool" || { echo "::error::Missing test dependency $tool"; exit 1; }
+          done
+      - name: Run offline tests
+        run: python3 -B -m unittest discover -s tests -v
+      - name: Check optional driver script syntax
+        run: bash -n scripts/integrate_optional_driver.sh
