@@ -36,5 +36,5 @@ class ForkCITest(unittest.TestCase):
         self.assertIn("run: bash -n scripts/integrate_optional_driver.sh", job)
         tools = re.search(r"for tool in ([^;]+); do", job)
         self.assertIsNotNone(tools)
-        self.assertTrue({"python3", "bash", "git", "cpp", "ar"} <= set(tools[1].split()))
+        self.assertTrue({"python3", "bash", "git", "cpp", "ar", "patch"} <= set(tools[1].split()))
         self.assertRegex(job, r'command -v "\$tool" \|\| .*exit 1')
