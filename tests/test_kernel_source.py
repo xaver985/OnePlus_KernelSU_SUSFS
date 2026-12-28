@@ -115,6 +115,38 @@ class KernelSourceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "verified build"):
             self.build()
 
+    def test_gt6_preserves_vendor_sources_without_unrelated_firmware(self):
+        self.env["DEVICE_JSON"] = (ROOT / "configs/c16/OnePlus-Ace3-Pro-6.1.141.json").read_text()
+        vendor = self.device / "vendor/oplus/kernel"
+        for path in ("cpu/sched/sched_assist/sa_common_struct.h", "synchronize/oplus_locking.c",
+                     "synchronize/oplus_locking.h", "storage/Kconfig", "storage/Makefile",
+                     "storage/common/fmonitor/Kconfig", "storage/include/test.h",
+                     "oplus_performance_5.10/oplus_resctrl/Makefile", "storage/bp/firmware.c"):
+            write(vendor / path)
+        for name, dest in (("kernel/oplus_cpu", "cpu"),
+                           ("kernel/locking/sa_common_struct.h", "cpu/sched/sched_assist/sa_common_struct.h"),
+                           ("kernel/locking/oplus_locking.c", "synchronize/oplus_locking.c"),
+                           ("kernel/locking/locking_main.h", "synchronize/oplus_locking.h"),
+                           ("drivers/soc/oplus/storage", "storage"),
+                           ("drivers/soc/oplus/oplus_resctrl", "oplus_performance_5.10/oplus_resctrl")):
+            link = self.common / name
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to("../" * len(link.parent.relative_to(self.device).parts) +
+                            "vendor/oplus/kernel/" + dest)
+        self.build()
+        with tarfile.open(self.tar) as archive:
+            for path in vendor.rglob("*"):
+                if path.is_file():
+                    member = "device/" + str(path.relative_to(self.device))
+                    self.assertEqual(member in archive.getnames(), "bp" not in path.parts, member)
+
+    def test_gt6_rejects_redirected_vendor_source(self):
+        self.env["DEVICE_JSON"] = (ROOT / "configs/c16/OnePlus-Ace3-Pro-6.1.141.json").read_text()
+        (self.common / "kernel").mkdir()
+        (self.common / "kernel/oplus_cpu").symlink_to("../../../artifacts")
+        with self.assertRaisesRegex(ValueError, "Unexpected GT6 vendor link"):
+            self.build()
+
     def test_missing_final_config_stops_packaging(self):
         (self.common / "out/.config").unlink()
         with self.assertRaises(FileNotFoundError):

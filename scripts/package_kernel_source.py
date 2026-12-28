@@ -86,6 +86,31 @@ def add_sources(archive, workspace, device, config):
     if common != kernel:
         archive.add(common, "device/kernel_platform/common", filter=source_only)
     add(kernel)
+    # The GT6 tree links Kbuild inputs into the separate OnePlus vendor
+    # checkout. Preserve those paths without following arbitrary symlinks
+    # or copying unrelated firmware and prebuilt vendor modules.
+    if (config.get("model") == "OP-ACE-3-PRO-6.1.141" and
+            config.get("os_version") == "C16" and config.get("soc") == "pineapple"):
+        vendor = device / "vendor/oplus/kernel"
+        links = {
+            "kernel/oplus_cpu": "cpu",
+            "kernel/locking/oplus_locking.c": "synchronize/oplus_locking.c",
+            "kernel/locking/locking_main.h": "synchronize/oplus_locking.h",
+            "drivers/soc/oplus/storage": "storage",
+            "drivers/soc/oplus/oplus_resctrl": "oplus_performance_5.10/oplus_resctrl",
+        }
+        for entry, relative in links.items():
+            link = kernel / entry
+            if not link.is_symlink():
+                continue
+            target = vendor / relative
+            if link.resolve(strict=True) != target:
+                raise ValueError(f"Unexpected GT6 vendor link: {entry}")
+            if relative == "storage":
+                for item in ("Kconfig", "Makefile", "common", "include"):
+                    add(target / item)
+            else:
+                add(target)
     add(ksu / "kernel")
     if (ksu / "uapi").is_dir():
         add(ksu / "uapi")

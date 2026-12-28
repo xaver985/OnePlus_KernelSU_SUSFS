@@ -15,6 +15,7 @@
 | `build.json` | 运行与仓库提交、设备配置、内核及驱动版本、编译器、ZIP 和 Image 的 SHA-256 |
 | `device/manifest.xml`、`device/build-flags.txt`、`device/final.config` | 实际清单、编译参数、编译后已验证的内核配置 |
 | `device/kernel_platform/common` | 已应用修改的内核树。部分机型通过相对链接指向同包的 `device/kernel-X.Y` |
+| `device/vendor/oplus/kernel/` | GT6 C16 的内核树通过软链接引用的 CPU 调度、锁、存储和资源控制源码，保留相对目录，不收录无关固件 |
 | `device/kernel_platform/KernelSU`、`Baseband-guard` | 驱动和接口源码，BBG 随配置收录。启用的 Re-Kernel、NoMount 位于内核树中 |
 | `device/AnyKernel3` | 本次实际使用的安装脚本、META-INF 和许可文件 |
 | `build/`、`patches/` | 本仓构建工作流、脚本、个人补丁、配置、清单和许可，以及外部补丁集中的源码与补丁。补丁集含未启用选项，最终状态以内核树为准 |
