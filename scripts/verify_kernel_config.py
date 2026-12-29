@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check intended built-ins before compilation and again on the actual Image."""
+"""Prepare GT6 Landlock and check built-ins before and after compilation."""
 
 import argparse
 import gzip
@@ -23,6 +23,59 @@ def read_flags(text):
         else:
             flags[name] = entry[2] if entry else "n"
     return flags
+
+
+def gt6_landlock(args):
+    # C16 is the ROM label. android14-6.1 is the GKI, not the phone's OS.
+    if args.model != "OP-ACE-3-PRO-6.1.141" or args.os_version != "C16":
+        return False
+    # As with the SCX patch, a mismatched source for this exact model is
+    # an error. Never silently drop the checks when a manifest moves.
+    if (args.soc, args.kernel_version) != ("pineapple", "6.1.141"):
+        raise ValueError(f"Unexpected GT6 SoC or kernel: {args.soc} / {args.kernel_version}")
+    if args.gki != "android14-6.1" or args.source_gki != args.gki:
+        raise ValueError(f"Unexpected GT6 GKI: device={args.gki}, source={args.source_gki}")
+    if args.bbg is None:
+        raise ValueError("GT6 requires an explicit BBG selection")
+    return True
+
+
+def lsm_names(label, flags, bbg, *, preparing=False):
+    # Kconfig quotes strings in .config / IKCONFIG but not in auto.conf.
+    # The kernel splits on commas without trimming whitespace.
+    value = flags.get("LSM", "")
+    if value == "duplicate":
+        raise ValueError(f"{label}: duplicate CONFIG_LSM")
+    if value.startswith('"') and value.endswith('"'):
+        value = value[1:-1]
+    names = value.split(",")
+    if not all(re.fullmatch(r"[A-Za-z0-9_.-]+", n) for n in names) or len(names) != len(set(names)):
+        raise ValueError(f"{label}: malformed or duplicate CONFIG_LSM: {value!r}")
+    required = ["selinux"]
+    if not preparing:
+        required.append("landlock")
+    if bbg:
+        required.append("baseband_guard")
+    for name in required:
+        if name not in names:
+            raise ValueError(f"{label}: CONFIG_LSM missing {name}")
+    if bbg and names.index("selinux") > names.index("baseband_guard"):
+        raise ValueError(f"{label}: CONFIG_LSM must place selinux before baseband_guard")
+    return names
+
+
+def prepare_landlock(args, flags):
+    config = args.out / ".config"
+    names = lsm_names(str(config), flags, args.bbg == "true", preparing=True)
+    if flags.get("SECURITY_LANDLOCK") == "duplicate":
+        raise ValueError("duplicate CONFIG_SECURITY_LANDLOCK")
+    command = ["scripts/config", "--file", str(config), "-e", "SECURITY_LANDLOCK"]
+    if "landlock" not in names:
+        names.insert(0, "landlock")
+        command.extend(["--set-str", "LSM", ",".join(names)])
+    subprocess.run(command, check=True, stdout=sys.stderr)
+    # Pass the complete expected order to both gates, never reuse a cached list.
+    print(",".join(names))
 
 
 def compare(label, flags, expected):
@@ -49,17 +102,48 @@ def embedded_flags(image):
     return read_flags(gzip.decompress(data[begin:end]).decode("utf-8", errors="replace"))
 
 
-def check_archive(out, directory, required):
+def archive_members(out, directory):
     # Kbuild thin archives can contain paths relative to the object tree.
     archive = directory + "/built-in.a"
     listing = subprocess.check_output(["ar", "t", archive], cwd=out, text=True)
-    names = {Path(line).name for line in listing.splitlines()}
+    return [Path(line) for line in listing.splitlines()]
+
+
+def check_archive(out, directory, required):
+    names = {path.name for path in archive_members(out, directory)}
+    archive = directory + "/built-in.a"
     if not names.intersection(required):
         raise ValueError(f"{archive}: no built-in driver object")
     print(f"{archive}: {', '.join(sorted(names.intersection(required)))}")
 
 
+def check_security_archive(out, bbg):
+    # 6.1 Kbuild flattens subarchives. A stale leaf .o or built-in.a is
+    # insufficient evidence that the driver joined the security build.
+    members = {(out / p).resolve() for p in archive_members(out, "security")}
+    needed = ["selinux/hooks.o"]
+    needed.extend(f"landlock/{n}.o" for n in ("setup", "syscalls", "object", "ruleset", "cred", "ptrace", "fs"))
+    if bbg:
+        needed.extend(("baseband-guard/baseband_guard.o", "baseband-guard/tracing/tracing.o",
+                       "baseband-guard/blkdev_helper.o"))
+    else:
+        directory = (out / "security/baseband-guard").resolve()
+        if any(directory in member.parents for member in members):
+            raise ValueError("security/built-in.a: unexpected BBG object with CONFIG_BBG disabled")
+    for name in needed:
+        obj = out / "security" / name
+        if obj.resolve() not in members or not obj.is_file() or not obj.stat().st_size:
+            raise ValueError(f"security/built-in.a: missing or empty {name}")
+    print("security/built-in.a: " + ", ".join(needed))
+
+
 def verify(args):
+    gt6 = gt6_landlock(args)
+    if args.prepare_landlock:
+        if gt6:
+            prepare_landlock(args, read_flags((args.out / ".config").read_text()))
+        return
+
     nomount = args.nomount == "true"
     rekernel = args.rekernel == "true"
     expected = dict(NOMOUNT=nomount, REKERNEL=rekernel, REKERNEL_NETWORK=rekernel,
@@ -70,29 +154,58 @@ def verify(args):
         expected["SCHED_CLASS_EXT"] = True
 
     flags = read_flags((args.out / ".config").read_text())
-    compare("final .config" if args.image else "olddefconfig", flags, expected)
+    bbg = args.bbg == "true"
+    if gt6:
+        expected.update(SYSFS=True, MULTIUSER=True, SECURITY=True, SECURITY_PATH=True,
+                        ARCH_EPHEMERAL_INODES=False, SECURITY_LANDLOCK=True,
+                        SECURITY_SELINUX=True, SECURITY_NETWORK=True, AUDIT=True,
+                        NET=True, INET=True, NETWORK_SECMARK=True, BBG=bbg,
+                        IKCONFIG=args.require_ikconfig or flags.get("IKCONFIG") == "y")
+
+    def check(label, actual):
+        compare(label, actual, expected)
+        if gt6:
+            order = ",".join(lsm_names(label, actual, bbg))
+            if order != args.expected_lsm:
+                raise ValueError(f"{label}: CONFIG_LSM changed: expected {args.expected_lsm}, got {order}")
+            print(f"{label}: CONFIG_LSM={order}")
+
+    check("final .config" if args.image else "olddefconfig", flags)
     if not args.image:
         return
 
     auto = read_flags((args.out / "include/config/auto.conf").read_text())
-    compare("auto.conf", auto, expected)
+    check("auto.conf", auto)
     if flags.get("IKCONFIG") == "y" or auto.get("IKCONFIG") == "y":
         if flags.get("IKCONFIG") != auto.get("IKCONFIG"):
             raise ValueError("CONFIG_IKCONFIG differs between .config and auto.conf")
-        compare("Image", embedded_flags(args.image), expected)
+        check("Image", embedded_flags(args.image))
     else:
+        if gt6 and b"IKCFG_ST" in args.image.read_bytes():
+            raise ValueError("Image contains IKCONFIG but CONFIG_IKCONFIG is disabled")
         print("Image has no built-in IKCONFIG configured, checked .config and auto.conf")
     if nomount:
         check_archive(args.out, "fs/nomount", {"nomount.o"})
     if rekernel:
         # Depending on Kbuild, a multi-part driver is packed or flattened.
         check_archive(args.out, "drivers/rekernel", {"rekernel.o", "rekernel_main.o"})
+    if gt6:
+        check_security_archive(args.out, bbg)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--image", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--image", type=Path)
+    mode.add_argument("--prepare-landlock", action="store_true")
+    parser.add_argument("--soc")
+    parser.add_argument("--kernel-version")
+    parser.add_argument("--gki")
+    parser.add_argument("--source-gki")
+    parser.add_argument("--bbg", choices=("true", "false"))
+    parser.add_argument("--expected-lsm")
+    parser.add_argument("--require-ikconfig", action="store_true")
     for flag in ("nomount", "rekernel"):
         parser.add_argument("--" + flag, choices=("true", "false"), required=True)
     for field in ("ksu", "model", "os-version"):

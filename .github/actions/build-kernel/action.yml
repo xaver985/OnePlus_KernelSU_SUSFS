@@ -3195,14 +3195,26 @@ runs:
           *) echo "::error::Invalid use_nomount"; exit 1 ;;
         esac
 
+        # Use the effective LSM order after vendor and optional BBG setup.
+        # Recompute on every build, including builds with a warm ccache.
+        config_check=(
+          python3 "$GITHUB_WORKSPACE/scripts/verify_kernel_config.py" "$OUT"
+          --nomount "$USE_NOMOUNT" --rekernel "$USE_REKERNEL" --ksu "$KSU_VARIANT"
+          --model "$OP_MODEL" --os-version "$OP_OS_VERSION" --soc "$OP_SOC"
+          --kernel-version "$TKERNEL_VER" --gki "$OP_ANDROID_VERSION-$OP_KERNEL_VERSION"
+          --source-gki "$ANDROID_VER-$KERNEL_VER" --bbg "$OP_BBG"
+        )
+        expected_lsm=$("${config_check[@]}" --prepare-landlock)
+        # An incremental rebuild must not silently drop the Image check.
+        if [[ -n "$expected_lsm" ]] && grep -qx 'CONFIG_IKCONFIG=y' "$OUT/.config"; then
+          config_check+=(--require-ikconfig)
+        fi
         make LD="$COMMON_KERNEL_FOLDER/ld-wrapper" HOSTLD="$COMMON_KERNEL_FOLDER/ld-wrapper" O="$OUT" olddefconfig
 
         BUILD_LOG_DIR="$GITHUB_WORKSPACE/build-logs"
         mkdir -p "$BUILD_LOG_DIR"
         verify_config() {
-          python3 "$GITHUB_WORKSPACE/scripts/verify_kernel_config.py" "$OUT" \
-            --nomount "$USE_NOMOUNT" --rekernel "$USE_REKERNEL" --ksu "$KSU_VARIANT" \
-            --model "$OP_MODEL" --os-version "$OP_OS_VERSION" "$@" \
+          "${config_check[@]}" --expected-lsm "$expected_lsm" "$@" \
             2>&1 | tee -a "$BUILD_LOG_DIR/config-checks.txt"
         }
         echo "::group::Verify requested features and boot-critical configs"
