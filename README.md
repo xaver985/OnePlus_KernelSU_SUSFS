@@ -28,7 +28,8 @@ This repository builds **OnePlus device kernels** with GitHub Actions, integrati
 |:---|:---|:---|
 | `build-kernel-release.yml` | Batch build & optional release | Select `ColorOS15+16+17` / `ColorOS16+17` / `ColorOS15+16` / `ColorOS15` / `ColorOS16` / `ColorOS17` or a GKI filter |
 | `oneplus-custom.yml` | Custom single-device build | 159 device versions, custom kernel version name & build time |
-| `nightly-canary.yml` | Manual canary | Runs on demand only. Builds one device per full kernel version without publishing a kernel release. |
+
+For a manual canary build, select `CANARY` and `Actions` in the batch workflow.
 
 Before sharing builds, check the [component licenses](LICENSING.md) and [corresponding source requirements](docs/corresponding-source.md).
 
@@ -51,9 +52,8 @@ Before sharing builds, check the [component licenses](LICENSING.md) and [corresp
 | </> Unicode Bypass Fix | Prevent path traversal and other detections using non-printable Unicode codepoints |
 | 🐳 Droidspaces & NTSync | Optional container support with NTSync kernel compatibility |
 | 🔌 Faster SDP charging | Allow 900mA instead of 500mA for (SDP) USB data ports. (Host data port must support 900mA [USB 3.0 ports]) |
-| 🔌 Oplus PLC | Bypass charging on selected 5.10 and 5.15 devices. Install the [companion module](https://github.com/fatalcoder524/oplus_bypass_charging/releases/) to control it. |
-| 🧭 [ADIOS](https://github.com/firelzrd/adios) | Default I/O scheduler on supported kernels. No patch is available for 6.1.57 or 6.1.75. |
 | ♆♆ USB-ADB Gating | Control adb state based on USB connection state |
+| 🧭 ADIOS I/O Scheduler | Adaptive I/O scheduler for lower latency under storage load (default elevator; not available on 6.1.57/6.1.75 kernels) |
 
 ## 🚀 Usage
 
@@ -159,7 +159,8 @@ A commit is a hash string representing the state of a repository at a specific p
 |:---|:---|:---|
 | `build-kernel-release.yml` | 批量构建 & 可选发布 | 选择 `ColorOS15+16+17` / `ColorOS16+17` / `ColorOS15+16` / `ColorOS15` / `ColorOS16` / `ColorOS17` 或 GKI 过滤 |
 | `oneplus-custom.yml` | 自定义单设备构建 | 159 个设备版本、自定义内核版本名与构建时间 |
-| `nightly-canary.yml` | 手动 Canary 验证 | 仅手动触发，每个完整内核版本选一台代表机型构建，不发布内核 Release。 |
+
+如需手动运行 Canary 验证，请在批量构建工作流中选择 `CANARY` 和 `Actions`。
 
 分发构建产物前，请核对[各组件许可](LICENSING.md)和[对应源码要求](docs/corresponding-source.md)。
 
@@ -182,9 +183,8 @@ A commit is a hash string representing the state of a repository at a specific p
 | </> Unicode 绕过修复 | 防止使用不可打印的 Unicode 码点进行路径穿越及其他检测 |
 | 🐳 Droidspaces & NTSync | 可选容器支持及 NTSync 内核兼容补丁 |
 | 🔌 Faster SDP charging | 允许 (SDP) USB 数据口使用 900 mA 而非 500 mA（主机数据口需支持 900 mA [USB 3.0 端口]） |
-| 🔌 Oplus PLC | 部分 5.10 和 5.15 设备支持旁路供电，需安装[配套模块](https://github.com/fatalcoder524/oplus_bypass_charging/releases/)才能控制。 |
-| 🧭 [ADIOS](https://github.com/firelzrd/adios) | 支持的内核默认使用 ADIOS I/O 调度器。6.1.57 和 6.1.75 暂无适用补丁。 |
 | ♆♆ USB-ADB Gating | 根据 USB 连接状态控制 adb 开关 |
+| 🧭 ADIOS I/O 调度器 | 自适应 I/O 调度器，可降低高存储负载下的 I/O 延迟（默认启用，6.1.57 和 6.1.75 内核不支持） |
 
 ## 🚀 用途
 

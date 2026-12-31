@@ -1,23 +1,20 @@
 """Run the release workflow's source checks against local Actions ZIPs and a stub gh."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
-import textwrap
 import unittest
 import zipfile
 
 
-WORKFLOW = (Path(__file__).resolve().parents[1] / ".github/workflows/build-kernel-release.yml").read_text()
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = (ROOT / ".github/workflows/build-kernel-release.yml").read_text()
 RELEASE = WORKFLOW.split("\n  trigger-release:", 1)[1]
-MATCH = "Match kernel source artifacts"
-UPLOAD = "Verify and upload kernel sources"
-
-
-def step(name):
-    block = RELEASE.split(f"      - name: {name}\n", 1)[1].split("\n      - name:", 1)[0]
-    return textwrap.dedent(block.split("        run: |\n", 1)[1])
+HELPER = ROOT / "scripts/release/kernel_sources.sh"
+MATCH = "match"
+UPLOAD = "upload"
 
 
 class SourceReleaseTest(unittest.TestCase):
@@ -68,9 +65,9 @@ esac
 
     def execute(self, name, success=True, count=1, fail_upload="no"):
         env = dict(PATH=f"{self.root}:{os.defpath}", HOME=str(self.root), TMPDIR=str(self.tmp),
-                   GH_REPO="test/fork", GITHUB_RUN_ID="123", NEW_TAG="tag",
-                   EXPECTED_KERNELS=str(count), FAIL_UPLOAD=fail_upload)
-        result = subprocess.run(["bash", "-c", step(name)], cwd=self.root, env=env,
+                   GH_REPO="test/fork", GITHUB_RUN_ID="123", FAIL_UPLOAD=fail_upload)
+        (self.artifacts / "matrix.json").write_text(json.dumps([{}] * count))
+        result = subprocess.run(["bash", HELPER, name, "tag"], cwd=self.root, env=env,
                                 text=True, capture_output=True, timeout=10)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         self.assertEqual(list(self.tmp.iterdir()), [])
@@ -78,13 +75,13 @@ esac
             self.assertEqual(self.uploads.read_text(), "")
 
     def test_sources_precede_kernel_uploads(self):
-        self.assertIn("pattern: '!*-Source'", RELEASE.split(MATCH, 1)[0])
-        self.assertLess(RELEASE.index(MATCH), RELEASE.index("gh release create"))
-        self.assertLess(RELEASE.index(UPLOAD), RELEASE.index("Upload Release Assets Dynamically"))
+        self.assertIn("pattern: '{*-AnyKernel3.zip,*-Manager*,susfs-*.zip,nomount-*.zip,matrix.json,abi-*.tar.gz}'",
+                      RELEASE)
+        self.assertIn("scripts/release/publish.sh", RELEASE)
         self.pair()
         self.pair("second", 2)
         self.execute(MATCH, count=2)
-        self.execute(UPLOAD)
+        self.execute(UPLOAD, count=2)
         self.assertEqual(sorted(self.uploads.read_text().splitlines()),
                          ["GT6-Source.tar.gz", "second-Source.tar.gz"])
 

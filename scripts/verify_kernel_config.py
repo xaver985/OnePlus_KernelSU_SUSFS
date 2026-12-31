@@ -149,7 +149,7 @@ def verify(args):
     expected = dict(NOMOUNT=nomount, REKERNEL=rekernel, REKERNEL_NETWORK=rekernel,
                     DEVTMPFS=True)
     if args.ksu == "FinaSU":
-        expected.update(KSU=True, KSU_SUSFS=True, KSU_HOOK_SUSFS_INLINE=True)
+        expected.update(KSU=True, KSU_SUSFS=True, KSU_HOOK_SUSFS_INLINE=True, KSU_SUSFS_SUS_PATH=True)
     if args.model == "OP-ACE-3-PRO-6.1.141" and args.os_version in ("C16", "A16"):
         expected["SCHED_CLASS_EXT"] = True
 

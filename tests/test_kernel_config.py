@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import textwrap
+import hashlib
 import unittest
 from pathlib import Path
 
@@ -17,6 +17,7 @@ COMMON = """CONFIG_DEVTMPFS=y
 CONFIG_KSU=y
 CONFIG_KSU_SUSFS=y
 CONFIG_KSU_HOOK_SUSFS_INLINE=y
+CONFIG_KSU_SUSFS_SUS_PATH=y
 CONFIG_SCHED_CLASS_EXT=y
 """
 LSM = "landlock,lockdown,yama,integrity,selinux,smack,bpf"
@@ -132,7 +133,7 @@ class KernelConfigTest(unittest.TestCase):
         self.check(text, post=True, error="Image: CONFIG_SCHED_CLASS_EXT")
 
     def test_finasu_and_boot_guards(self):
-        for name in ("KSU", "KSU_SUSFS", "KSU_HOOK_SUSFS_INLINE", "DEVTMPFS"):
+        for name in ("KSU", "KSU_SUSFS", "KSU_HOOK_SUSFS_INLINE", "KSU_SUSFS_SUS_PATH", "DEVTMPFS"):
             text = BASE.replace(f"CONFIG_{name}=y\n", "")
             self.check(text, error=name)
             if name == "KSU_HOOK_SUSFS_INLINE":
@@ -294,13 +295,16 @@ fi
         (self.out / "scripts" / CHECK.name).symlink_to(CHECK)
         self.security_archive(True)
         action = (ROOT / ".github/actions/build-kernel/action.yml").read_text()
-        build = action.split("id: build_kernel_step", 1)[1]
-        step = textwrap.dedent(build[build.index("        set -euo pipefail"):build.index("        IMG_SIZE=$(stat")])
+        step = (ROOT / "scripts/build/compile_kernel.sh").read_text()
+        self.assertIn('scripts/build/compile_kernel.sh"', action)
+        self.assertLess(step.index('configure_kernel.sh" final'), step.index('config_check=('))
+        self.assertLess(step.index('olddefconfig'), step.index("validate_manager_config.sh"))
         # Execute the actual two gates, including pipefail through tee.
         # Model olddefconfig and Kbuild with controlled fixture outputs.
         prepare = step[step.index("config_check=("):step.index("\nverify_config\n") + len("\nverify_config\n")]
-        finish = step[step.index('verify_config --image "$IMG"'):]
-        shell = step.splitlines()[0] + r"""
+        finish = step[step.index('verify_config --image "$IMG"'):step.index("IMG_SIZE=$(stat")]
+        shell = r"""set -euo pipefail
+kbuild=(make)
 make() {
     [[ $* == *olddefconfig ]]
     if [[ $drift == early ]]; then sed -i '/SECURITY_LANDLOCK/d' .config; fi
@@ -323,12 +327,15 @@ IMG=Image
                        OP_OS_VERSION="C16", OP_SOC="pineapple", TKERNEL_VER="6.1.141",
                        OP_ANDROID_VERSION="android14", OP_KERNEL_VERSION="6.1", OP_BBG="true",
                        ANDROID_VER="android15" if drift == "gki" else "android14", KERNEL_VER="6.1",
-                       KSU_VARIANT="FinaSU", USE_NOMOUNT="false", USE_REKERNEL="false", drift=drift)
+                       BUILD_INPUT_KSU_TYPE="FinaSU", BUILD_INPUT_USE_NOMOUNT="false",
+                       BUILD_INPUT_USE_REKERNEL="false", drift=drift)
             result = subprocess.run(["bash", "-c", shell], cwd=self.out, env=env,
                                     capture_output=True, text=True, timeout=10)
             if drift == "none":
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-                self.assertEqual(output.read_text().strip(), f"verified_image={self.boot}")
+                digest = hashlib.sha256(self.boot.read_bytes()).hexdigest()
+                self.assertEqual(output.read_text().splitlines(),
+                                 [f"verified_image={self.boot}", f"verified_sha256={digest}"])
             else:
                 self.assertNotEqual(result.returncode, 0)
                 if drift == "gki":
@@ -338,10 +345,44 @@ IMG=Image
                 else:
                     self.assertIn("olddefconfig:" if drift == "early" else "Image:", result.stdout)
                 self.assertFalse(output.exists())
-        package = action.split("id: create_zip", 1)[1]
-        self.assertIn('IMAGE_PATH="${{ steps.build_kernel_step.outputs.verified_image }}"', package)
-        self.assertIn('cp "$IMAGE_PATH" "$AK3_FOLDER/Image"', package)
-        self.assertIn('sha256sum --check -', package)
+        stats = action.split("id: collect_stats", 1)[1].split("id: create_zip", 1)[0]
+        self.assertIn("VERIFIED_IMAGE: ${{ steps.build_kernel_step.outputs.verified_image }}", stats)
+        self.assertIn("VERIFIED_SHA256: ${{ steps.build_kernel_step.outputs.verified_sha256 }}", stats)
+        package = action.split("id: create_zip", 1)[1].split("run:", 1)[0]
+        self.assertIn("IMAGE_PATH: ${{ steps.build_kernel_step.outputs.verified_image }}", package)
+        self.assertIn("IMAGE_SHA256: ${{ steps.collect_stats.outputs.image_sha256 }}", package)
+
+    def test_final_driver_settings_override_vendor_defaults(self):
+        action = (ROOT / ".github/actions/build-kernel/action.yml").read_text()
+        for name in ("nomount", "rekernel"):
+            step = action.split(f"inputs.use_{name} == 'true'", 1)[1].split("    - name:", 1)[0]
+            self.assertIn(f'integrate_optional_driver.sh" {name}', step)
+        tool = self.out / "scripts/config"
+        tool.parent.mkdir()
+        tool.write_text(r"""#!/bin/bash
+set -eu
+[[ $1 == --file ]]
+file=$2
+shift 2
+while (( $# )); do
+    sed -i -E "/^(# )?CONFIG_$2[ =]/d" "$file"
+    case "$1" in
+        -e) echo "CONFIG_$2=y" >> "$file" ;;
+        -d) echo "# CONFIG_$2 is not set" >> "$file" ;;
+        *) exit 1 ;;
+    esac
+    shift 2
+done
+""")
+        tool.chmod(0o755)
+        for nm, re in itertools.product((False, True), repeat=2):
+            self.config.write_text(BASE + NM * (not nm) + RE * (not re))
+            env = dict(os.environ, OUT=".", COMMON_KERNEL_FOLDER=str(self.out),
+                       BUILD_INPUT_USE_NOMOUNT=str(nm).lower(), BUILD_INPUT_USE_REKERNEL=str(re).lower(),
+                       BUILD_INPUT_OPTIMIZE_LEVEL="O2", OP_LTO="thin", CUSTOM_LOCALVERSION="")
+            subprocess.run(["bash", ROOT / "scripts/build/configure_kernel.sh", "final"],
+                           env=env, check=True, timeout=10)
+            self.check(self.config.read_text(), nm=nm, re=re)
 
     def test_custom_and_release_share_gates_with_or_without_ccache(self):
         for workflow in ("oneplus-custom.yml", "build-kernel-release.yml"):

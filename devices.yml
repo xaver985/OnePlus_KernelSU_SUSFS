@@ -36,7 +36,6 @@ defaults:
   unicode: true
   ntsync: true
   sdp900ma: true
-  plc: false
   usbadb_gate: true
   adios: true
   blacklist_profile: common
@@ -92,7 +91,6 @@ devices:
   kernel_version: '5.10'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-Ace2-5.10.226
   model: OP-ACE-2-5.10.226
   soc: waipio
@@ -102,7 +100,6 @@ devices:
   kernel_version: '5.10'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-Ace2-Pro-5.15.149
   model: OP-ACE-2-PRO-5.15.149
   soc: kalama
@@ -112,7 +109,6 @@ devices:
   kernel_version: '5.15'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-Ace2-Pro-5.15.167
   model: OP-ACE-2-PRO-5.15.167
   soc: kalama
@@ -122,7 +118,6 @@ devices:
   kernel_version: '5.15'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-Ace2V-5.10.209
   model: OP-ACE-2V-5.10.209
   soc: dimensity9000
@@ -413,7 +408,6 @@ devices:
   kernel_version: '5.15'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-Open-5.15.167
   model: OP-OPEN-5.15.167
   soc: kalama
@@ -423,7 +417,6 @@ devices:
   kernel_version: '5.15'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-Pad2-Pro-6.6.30
   model: OP-PAD-2-PRO-6.6.30
   soc: sun
@@ -553,7 +546,6 @@ devices:
   kernel_version: '5.10'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-10R-5.10.209
   model: OP10r-5.10.209
   soc: dimensity8000
@@ -579,7 +571,6 @@ devices:
   kernel_version: '5.10'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-10T-5.10.236
   model: OP10t-5.10.236
   soc: waipio
@@ -589,7 +580,6 @@ devices:
   kernel_version: '5.10'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-11-5.15.149
   model: OP11-5.15.149
   soc: kalama
@@ -599,7 +589,6 @@ devices:
   kernel_version: '5.15'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-11-5.15.167
   model: OP11-5.15.167
   soc: kalama
@@ -609,7 +598,6 @@ devices:
   kernel_version: '5.15'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-11R-5.10.209
   model: OP11r-5.10.209
   soc: waipio
@@ -619,7 +607,6 @@ devices:
   kernel_version: '5.10'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-11R-5.10.226
   model: OP11r-5.10.226
   soc: waipio
@@ -629,7 +616,6 @@ devices:
   kernel_version: '5.10'
   os_version: C15
   overrides:
-    plc: true
 - filename: OnePlus-12-6.1.118
   model: OP12-6.1.118
   soc: pineapple
@@ -747,7 +733,6 @@ devices:
   kernel_version: '5.10'
   os_version: C16
   overrides:
-    plc: true
 - filename: OnePlus-Ace2-Pro-5.15.180
   model: OP-ACE-2-PRO-5.15.180
   soc: kalama
@@ -757,7 +742,6 @@ devices:
   kernel_version: '5.15'
   os_version: C16
   overrides:
-    plc: true
 - filename: OnePlus-Ace2V-5.10.236
   model: OP-ACE-2V-5.10.236
   soc: dimensity9000
@@ -1068,7 +1052,6 @@ devices:
   kernel_version: '5.15'
   os_version: C16
   overrides:
-    plc: true
 - filename: OnePlus-Open-5.15.180
   model: OP-OPEN-5.15.180
   soc: kalama
@@ -1078,7 +1061,6 @@ devices:
   kernel_version: '5.15'
   os_version: C16
   overrides:
-    plc: true
 - filename: OnePlus-Pad2-MT6991-6.6.89
   model: OP-PAD-2-MT6991-6.6.89
   soc: dimensity9400
@@ -1244,7 +1226,6 @@ devices:
   kernel_version: '5.10'
   os_version: C16
   overrides:
-    plc: true
 - filename: OnePlus-11-5.15.167
   model: OP11-5.15.167
   soc: kalama
@@ -1254,7 +1235,6 @@ devices:
   kernel_version: '5.15'
   os_version: C16
   overrides:
-    plc: true
 - filename: OnePlus-11-5.15.180
   model: OP11-5.15.180
   soc: kalama
@@ -1264,7 +1244,6 @@ devices:
   kernel_version: '5.15'
   os_version: C16
   overrides:
-    plc: true
 - filename: OnePlus-11-5.15.197
   model: OP11-5.15.197
   soc: kalama
@@ -1274,7 +1253,6 @@ devices:
   kernel_version: '5.15'
   os_version: C16
   overrides:
-    plc: true
 - filename: OnePlus-11R-5.10.236
   model: OP11r-5.10.236
   soc: waipio
@@ -1284,7 +1262,6 @@ devices:
   kernel_version: '5.10'
   os_version: C16
   overrides:
-    plc: true
 - filename: OnePlus-12-6.1.118
   model: OP12-6.1.118
   soc: pineapple

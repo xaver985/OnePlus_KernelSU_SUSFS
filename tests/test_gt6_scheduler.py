@@ -5,12 +5,12 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-import textwrap
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTION = (ROOT / ".github/actions/build-kernel/action.yml").read_text()
+BUILD = ROOT / "scripts/build"
 DEVICE = json.loads((ROOT / "configs/c16/OnePlus-Ace3-Pro-6.1.141.json").read_text())
 
 
@@ -34,10 +34,16 @@ class Gt6SchedulerTest(unittest.TestCase):
                               text=True, capture_output=True, timeout=10)
 
     def test_schedutil_variant_and_missing_patch(self):
-        start = ACTION.index("apply_optimization() {")
-        end = ACTION.index("\n    - name:", start)
         self.assertTrue(DEVICE["opt"])
-        self.assertLess(ACTION.index("apply_kernel_fixes.py"), start)
+        self.assertEqual(ACTION.count("apply_kernel_fixes.py"), 1)
+        self.assertEqual(ACTION.count("apply_optimizations.sh"), 1)
+        self.assertLess(ACTION.index("apply_kernel_fixes.py"), ACTION.index("apply_optimizations.sh"))
+        step = ACTION.split("    - name: Apply Optimisation Patches\n", 1)[1].split("\n    - name:", 1)[0]
+        self.assertIn("env.OP_OPT == 'true'", step)
+        self.assertIn("scripts/build/apply_optimizations.sh", step)
+        script = (BUILD / "apply_optimizations.sh").read_text()
+        # Exercise the scheduler loop without needing unrelated filesystem patches.
+        scheduler = script[script.index("apply_optimization() {"):]
         features = ("schedutil", "fair", "cpufreq_force_schedutil", "rcu_unbound", "kernfs_stackbuf")
         for feature in features:
             (self.tree / feature).write_text("stock\n")
@@ -46,7 +52,7 @@ class Gt6SchedulerTest(unittest.TestCase):
         generic = self.patches / "schedutil_6.1.patch"
         vendor = generic.rename(self.patches / "schedutil_6.1_vendor.patch")
         generic.write_text(vendor.read_text().replace("-stock", "-other"))
-        result = self.execute(ACTION[start:end])
+        result = self.execute(scheduler)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Applying schedutil_6.1_vendor.patch", result.stdout)
         for feature in features:
@@ -54,16 +60,18 @@ class Gt6SchedulerTest(unittest.TestCase):
         self.assertFalse(list(self.tree.glob("*.rej")))
         vendor.unlink()
         (self.tree / "schedutil").write_text("stock\n")
-        result = self.execute(ACTION[start:end])
+        result = self.execute(scheduler)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("No schedutil patch applies to 6.1.141", result.stdout)
 
     def test_adios_default_and_missing_patch(self):
         self.assertTrue(DEVICE["adios"])
-        self.assertFalse(DEVICE["plc"])
+        self.assertNotIn("plc", DEVICE)  # Retired from the device schema.
         step = ACTION.split("    - name: Add ADIOS I/O Scheduler\n", 1)[1].split("\n    - name:", 1)[0]
         self.assertIn("env.OP_ADIOS == 'true'", step)
-        script = textwrap.dedent(step.split("      run: |\n", 1)[1])
+        self.assertIn("scripts/build/apply_adios.sh", step)
+        self.assertLess(ACTION.index("apply_optimizations.sh"), ACTION.index("apply_adios.sh"))
+        script = (BUILD / "apply_adios.sh").read_text()
         self.assertNotEqual(self.execute(script).returncode, 0)
         (self.tree / "block").mkdir()
         (self.tree / "scripts").mkdir()

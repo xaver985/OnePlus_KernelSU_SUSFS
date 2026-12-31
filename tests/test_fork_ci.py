@@ -16,13 +16,12 @@ def section(text, key):
 
 
 class ForkCITest(unittest.TestCase):
-    def test_canary_is_manual_only(self):
-        workflow = (WORKFLOWS / "nightly-canary.yml").read_text()
-        self.assertEqual(section(workflow, "on"), "workflow_dispatch:")
-        self.assertIn("gh workflow run build-kernel-release.yml", workflow)
-        self.assertIn('--ref "$GITHUB_REF_NAME"', workflow)
-        self.assertIn("-f op_model=CANARY", workflow)
-        self.assertIn("-f release_type=Actions", workflow)
+    def test_no_scheduled_kernel_builds(self):
+        self.assertFalse((WORKFLOWS / "nightly-canary.yml").exists())
+        for name in ("oneplus-custom.yml", "build-kernel-release.yml"):
+            triggers = section((WORKFLOWS / name).read_text(), "on")
+            self.assertIn("workflow_dispatch:", triggers)
+            self.assertNotIn("schedule:", triggers)
 
     def test_offline_checks_run_without_path_or_job_filters(self):
         workflow = (WORKFLOWS / "pr-validation.yml").read_text()

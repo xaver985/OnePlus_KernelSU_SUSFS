@@ -32,7 +32,7 @@ class ScxLifetimeTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), str(self.kernel), soc],
                               env=env, capture_output=True, text=True, timeout=10)
 
-    def test_apply_and_reapply(self):
+    def write_preimages(self):
         # Construct only the preimage lines of each hunk, without vendor downloads.
         patch = PATCH.read_text()
         for name in ("core.c", "ext.c", "ext.h"):
@@ -40,6 +40,8 @@ class ScxLifetimeTest(unittest.TestCase):
             lines = [line[1:] for line in section.splitlines(True) if line.startswith((" ", "-"))]
             (self.scheduler / name).write_text("".join(lines))
 
+    def test_apply_and_reapply(self):
+        self.write_preimages()
         first = self.apply()
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertIn("applied Ace 3 Pro SCX lifetime fix", first.stdout)
@@ -53,6 +55,18 @@ class ScxLifetimeTest(unittest.TestCase):
         again = self.apply(os_version="A16")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("SCX lifetime fix already applied", again.stdout)
+
+    def test_partial_fix_is_never_treated_as_applied(self):
+        self.write_preimages()
+        header = self.scheduler / "ext.h"
+        before = header.read_bytes()
+        self.assertEqual(self.apply().returncode, 0)
+        header.write_bytes(before)
+        mixed = {p.name: p.read_bytes() for p in self.scheduler.iterdir()}
+        result = self.apply()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("already applied", result.stdout)
+        self.assertEqual({p.name: p.read_bytes() for p in self.scheduler.iterdir()}, mixed)
 
     def test_missing_sources_fail_on_target(self):
         for os_version in ("C16", "A16"):

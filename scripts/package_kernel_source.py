@@ -47,7 +47,7 @@ def add_repository(archive, workspace, revision):
     # Use tracked files from the run's commit, never the checkout's .git,
     # other jobs' downloads or the runner's environment.
     data = subprocess.check_output([
-        "git", "archive", "--prefix=build/", revision, "--", "scripts", "configs",
+        "git", "archive", "--prefix=build/", revision, "--", "scripts", "kernel", "configs",
         "manifests", "devices.yml", ".github", "LICENSE", "LICENSES", "LICENSING.md",
         "docs/corresponding-source.md",
     ], cwd=workspace)

@@ -32,6 +32,7 @@ class KernelSourceTest(unittest.TestCase):
 
         git("init", "--quiet")
         for file in ("scripts/scx.patch", "configs/device.json", "manifests/one.xml",
+                     "kernel/Makefile", "kernel/configs/build.config", "kernel/compat/task_struct_kabi.h",
                      "devices.yml", ".github/actions/build-kernel/action.yml", "LICENSE",
                      "LICENSES/GPL-2.0.txt", "LICENSING.md", "docs/corresponding-source.md"):
             write(self.workspace / file)
@@ -80,7 +81,9 @@ class KernelSourceTest(unittest.TestCase):
         with tarfile.open(self.tar) as archive:
             stored = archive.getnames()
             for path in ("build/scripts/scx.patch", "build/.github/actions/build-kernel/action.yml",
-                         "build/LICENSES/GPL-2.0.txt", "device/manifest.xml", "device/final.config",
+                         "build/kernel/Makefile", "build/kernel/configs/build.config",
+                         "build/kernel/compat/task_struct_kabi.h", "build/LICENSES/GPL-2.0.txt",
+                         "device/manifest.xml", "device/final.config",
                          "device/AnyKernel3/tools/ak3-core.sh", "device/kernel_platform/common/fs/susfs.c",
                          "device/kernel_platform/KernelSU/uapi/ksu.h", "device/kernel_platform/Baseband-guard/setup.sh",
                          "device/kernel_platform/common/NoMount/kernel/src/nomount.c",
