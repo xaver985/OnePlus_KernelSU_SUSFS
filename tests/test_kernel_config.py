@@ -1,12 +1,12 @@
 """Offline tests for the build gate, using fixture configs and thin archives."""
 import gzip
+import hashlib
 import itertools
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
-import hashlib
 import unittest
 from pathlib import Path
 
@@ -53,6 +53,10 @@ class KernelConfigTest(unittest.TestCase):
         self.auto = self.out / "include/config/auto.conf"
         self.auto.parent.mkdir(parents=True)
         self.boot = self.out / "Image"
+        self.susfs = self.out / "fs/susfs.c"
+        self.susfs.parent.mkdir()
+        self.susfs.write_bytes(b"reviewed source")
+        self.digest = hashlib.sha256(self.susfs.read_bytes()).hexdigest()
 
     def check(self, text, *, nm=False, re=False, post=False, error=None, prepare=False,
               variant="FinaSU", model="OP-ACE-3-PRO-6.1.141", os_version="C16",
@@ -63,7 +67,7 @@ class KernelConfigTest(unittest.TestCase):
                "--nomount", str(nm).lower(), "--rekernel", str(re).lower(),
                "--model", model, "--os-version", os_version, "--soc", soc,
                "--kernel-version", version, "--gki", gki, "--source-gki", source_gki,
-               "--bbg", str(bbg).lower()]
+               "--bbg", str(bbg).lower(), "--susfs-sha256", self.digest]
         if prepare:
             cmd.append("--prepare-landlock")
         else:
@@ -79,7 +83,13 @@ class KernelConfigTest(unittest.TestCase):
             self.assertIn(error, result.stderr)
         return result.stdout.strip()
 
+    def fs_archive(self, member="susfs.o"):
+        (self.out / "fs" / member).write_bytes(b"fixture")
+        (self.out / "fs/built-in.a").unlink(missing_ok=True)
+        subprocess.run(["ar", "rcST", "fs/built-in.a", "fs/" + member], cwd=self.out, check=True)
+
     def security_archive(self, bbg=False, omit=None):
+        self.fs_archive()
         members = ["selinux/hooks.o", "landlock/setup.o", "landlock/syscalls.o",
                    "landlock/object.o", "landlock/ruleset.o", "landlock/cred.o",
                    "landlock/ptrace.o", "landlock/fs.o"]
@@ -290,6 +300,30 @@ fi
         (self.out / "security/landlock/setup.o").write_bytes(b"")
         self.check(BASE, post=True, error="landlock/setup.o")
 
+    def test_gt6_requires_verified_source_at_both_stages(self):
+        self.auto.write_text(BASE)
+        self.boot.write_bytes(b"no IKCONFIG")
+        self.susfs.write_bytes(b"overwritten by another step")
+        for post in (False, True):
+            self.check(BASE, post=post, error="fs/susfs.c changed")
+        self.digest = ""
+        self.check(BASE, error="missing GT6 SUSFS patch digest")
+        self.check(BASE, model="another")
+        self.check(BASE, os_version="C15")
+
+    def test_gt6_requires_susfs_member_not_just_a_stale_file(self):
+        self.security_archive()
+        self.auto.write_text(BASE)
+        self.boot.write_bytes(b"no IKCONFIG")
+        self.fs_archive("unrelated.o")
+        self.assertTrue((self.out / "fs/susfs.o").is_file())
+        self.check(BASE, post=True, error="fs/built-in.a: missing or empty susfs.o")
+        self.fs_archive()
+        (self.out / "fs/susfs.o").write_bytes(b"")
+        self.check(BASE, post=True, error="fs/built-in.a: missing or empty susfs.o")
+        self.fs_archive()
+        self.check(BASE, post=True)
+
     def test_shared_action_only_exports_verified_image(self):
         self.install_config_tool()
         (self.out / "scripts" / CHECK.name).symlink_to(CHECK)
@@ -310,6 +344,7 @@ make() {
     if [[ $drift == early ]]; then sed -i '/SECURITY_LANDLOCK/d' .config; fi
 }
 """ + prepare + """
+if [[ $drift == susfs ]]; then echo changed > fs/susfs.c; fi
 if [[ $drift == lost_ikconfig ]]; then
     sed -i '/CONFIG_IKCONFIG/d' .config include/config/auto.conf
     echo without-IKCONFIG > Image
@@ -317,7 +352,8 @@ fi
 IMG=Image
 """ + finish
         output = self.out / "output"
-        for drift in ("gki", "early", "late", "lost_ikconfig", "none"):
+        for drift in ("gki", "early", "late", "lost_ikconfig", "susfs", "none"):
+            self.susfs.write_bytes(b"reviewed source")
             text = BBG + "CONFIG_IKCONFIG=y\n"
             self.config.write_text(text.replace("CONFIG_SECURITY_LANDLOCK=y\n", ""))
             self.auto.write_text(text.replace('"', ""))
@@ -327,6 +363,7 @@ IMG=Image
                        OP_OS_VERSION="C16", OP_SOC="pineapple", TKERNEL_VER="6.1.141",
                        OP_ANDROID_VERSION="android14", OP_KERNEL_VERSION="6.1", OP_BBG="true",
                        ANDROID_VER="android15" if drift == "gki" else "android14", KERNEL_VER="6.1",
+                       GT6_SUSFS_SHA256=self.digest,
                        BUILD_INPUT_KSU_TYPE="FinaSU", BUILD_INPUT_USE_NOMOUNT="false",
                        BUILD_INPUT_USE_REKERNEL="false", drift=drift)
             result = subprocess.run(["bash", "-c", shell], cwd=self.out, env=env,
@@ -340,6 +377,8 @@ IMG=Image
                 self.assertNotEqual(result.returncode, 0)
                 if drift == "gki":
                     self.assertIn("Unexpected GT6 GKI", result.stderr)
+                elif drift == "susfs":
+                    self.assertIn("final .config: fs/susfs.c changed", result.stdout)
                 elif drift == "lost_ikconfig":
                     self.assertIn("final .config: CONFIG_IKCONFIG expected y", result.stdout)
                 else:

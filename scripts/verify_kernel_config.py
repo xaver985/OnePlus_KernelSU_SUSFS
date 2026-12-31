@@ -3,6 +3,7 @@
 
 import argparse
 import gzip
+import hashlib
 import re
 import subprocess
 import sys
@@ -117,24 +118,38 @@ def check_archive(out, directory, required):
     print(f"{archive}: {', '.join(sorted(names.intersection(required)))}")
 
 
+def require_members(out, directory, needed):
+    # Kbuild 6.1 uses thin archives. Leftover object files alone are not evidence.
+    members = {(out / p).resolve() for p in archive_members(out, directory)}
+    for name in needed:
+        obj = out / directory / name
+        if obj.resolve() not in members or not obj.is_file() or not obj.stat().st_size:
+            raise ValueError(f"{directory}/built-in.a: missing or empty {name}")
+    print(f"{directory}/built-in.a: " + ", ".join(needed))
+    return members
+
+
 def check_security_archive(out, bbg):
-    # 6.1 Kbuild flattens subarchives. A stale leaf .o or built-in.a is
-    # insufficient evidence that the driver joined the security build.
-    members = {(out / p).resolve() for p in archive_members(out, "security")}
     needed = ["selinux/hooks.o"]
     needed.extend(f"landlock/{n}.o" for n in ("setup", "syscalls", "object", "ruleset", "cred", "ptrace", "fs"))
     if bbg:
         needed.extend(("baseband-guard/baseband_guard.o", "baseband-guard/tracing/tracing.o",
                        "baseband-guard/blkdev_helper.o"))
-    else:
+    members = require_members(out, "security", needed)
+    if not bbg:
         directory = (out / "security/baseband-guard").resolve()
         if any(directory in member.parents for member in members):
             raise ValueError("security/built-in.a: unexpected BBG object with CONFIG_BBG disabled")
-    for name in needed:
-        obj = out / "security" / name
-        if obj.resolve() not in members or not obj.is_file() or not obj.stat().st_size:
-            raise ValueError(f"security/built-in.a: missing or empty {name}")
-    print("security/built-in.a: " + ", ".join(needed))
+
+
+def verify_susfs_source(label, expected):
+    # Like scripts/config, this source path is relative to the kernel root.
+    if not expected:
+        raise ValueError(f"{label}: missing GT6 SUSFS patch digest")
+    actual = hashlib.sha256(Path("fs/susfs.c").read_bytes()).hexdigest()
+    if actual != expected:
+        raise ValueError(f"{label}: fs/susfs.c changed after GT6 patch verification")
+    print(f"{label}: fs/susfs.c SHA256={actual}")
 
 
 def verify(args):
@@ -170,7 +185,10 @@ def verify(args):
                 raise ValueError(f"{label}: CONFIG_LSM changed: expected {args.expected_lsm}, got {order}")
             print(f"{label}: CONFIG_LSM={order}")
 
-    check("final .config" if args.image else "olddefconfig", flags)
+    stage = "final .config" if args.image else "olddefconfig"
+    check(stage, flags)
+    if gt6:
+        verify_susfs_source(stage, args.susfs_sha256)
     if not args.image:
         return
 
@@ -191,6 +209,7 @@ def verify(args):
         check_archive(args.out, "drivers/rekernel", {"rekernel.o", "rekernel_main.o"})
     if gt6:
         check_security_archive(args.out, bbg)
+        require_members(args.out, "fs", ["susfs.o"])
 
 
 def main():
@@ -205,6 +224,7 @@ def main():
     parser.add_argument("--source-gki")
     parser.add_argument("--bbg", choices=("true", "false"))
     parser.add_argument("--expected-lsm")
+    parser.add_argument("--susfs-sha256")
     parser.add_argument("--require-ikconfig", action="store_true")
     for flag in ("nomount", "rekernel"):
         parser.add_argument("--" + flag, choices=("true", "false"), required=True)

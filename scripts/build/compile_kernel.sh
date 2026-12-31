@@ -104,6 +104,7 @@ config_check=(
   --model "$OP_MODEL" --os-version "$OP_OS_VERSION" --soc "$OP_SOC"
   --kernel-version "$TKERNEL_VER" --gki "$OP_ANDROID_VERSION-$OP_KERNEL_VERSION"
   --source-gki "$ANDROID_VER-$KERNEL_VER" --bbg "$OP_BBG"
+  --susfs-sha256 "${GT6_SUSFS_SHA256:-}"
 )
 expected_lsm=$("${config_check[@]}" --prepare-landlock)
 # An incremental rebuild must not silently drop the Image check.

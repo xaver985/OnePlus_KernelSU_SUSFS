@@ -209,7 +209,19 @@ if [ "$fake_patched" = 1 ]; then
     fi
   fi
 fi
-patch -p1 --forward < "$KERNEL_PATCHES_FOLDER/common/hide_adb_jdwp_sockets.patch"
+if [[ "${OP_MODEL:-}" == OP-ACE-3-PRO-6.1.141 && "${OP_OS_VERSION:-}" == C16 ]]; then
+  if [[ "${OP_SOC:-}" != pineapple || "${TKERNEL_VER:-}" != 6.1.141 ]]; then
+    echo "::error::Unexpected GT6 SoC or kernel for SUSFS" >&2
+    exit 1
+  fi
+  python3 "$GITHUB_WORKSPACE/scripts/susfs_compat/apply_gt6_susfs.py" \
+    "$KERNEL_PATCHES_FOLDER/common/hide_adb_jdwp_sockets.patch"
+  # Carry the verified result across the remaining vendor and build steps.
+  susfs_digest=$(sha256sum fs/susfs.c)
+  echo "GT6_SUSFS_SHA256=${susfs_digest%% *}" >> "$GITHUB_ENV"
+else
+  patch -p1 --forward < "$KERNEL_PATCHES_FOLDER/common/hide_adb_jdwp_sockets.patch"
+fi
 
 echo "✅ SUSFS patches applied"
 
